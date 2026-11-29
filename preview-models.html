@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OCULUS WING — 3D Blueprint Aircraft Hangar Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #060d18;
+      color: #f1f5f9;
+      overflow: hidden;
+      height: 100vh;
+    }
+    #viewer-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .topbar {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(8, 16, 30, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      backdrop-filter: blur(14px);
+    }
+    .title h1 {
+      font-size: 0.95rem;
+      letter-spacing: 0.12em;
+      color: #38bdf8;
+    }
+    .title p {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .aircraft-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.75);
+      color: #e2e8f0;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.18); }
+    .tab-btn.active {
+      border-color: #34d399;
+      background: rgba(52, 211, 153, 0.22);
+      color: #ecfdf5;
+    }
+    .controls-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(8, 16, 30, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      backdrop-filter: blur(14px);
+      max-width: calc(100vw - 32px);
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: Consolas, monospace;
+      font-size: 0.72rem;
+      color: #cbd5e1;
+    }
+    .ctrl-btn {
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.75);
+      color: #f1f5f9;
+      font-family: Consolas, monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-btn:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.2); }
+    .ctrl-btn.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.25); color: #fff; }
+    .divider { width: 1px; height: 22px; background: rgba(148, 163, 184, 0.25); }
+    .info-card {
+      position: fixed;
+      top: 128px;
+      left: 16px;
+      z-index: 10;
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: rgba(8, 16, 30, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      backdrop-filter: blur(14px);
+      width: 288px;
+      max-height: calc(100vh - 180px);
+      overflow-y: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .card-badge {
+      display: inline-block;
+      font-family: Consolas, monospace;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    .card-badge.bomber { background: rgba(249, 115, 22, 0.18); border-color: rgba(249, 115, 22, 0.5); color: #fdba74; }
+    .card-badge.cargo  { background: rgba(52, 211, 153, 0.18); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+    .card-badge.airliner { background: rgba(168, 85, 247, 0.18); border-color: rgba(168, 85, 247, 0.5); color: #d8b4fe; }
+    .info-card h2 { font-size: 1.04rem; color: #f8fafc; line-height: 1.2; }
+    .info-card .role {
+      font-family: Consolas, monospace;
+      font-size: 0.68rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .spec-tile {
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .spec-tile span {
+      display: block;
+      font-family: Consolas, monospace;
+      font-size: 0.56rem;
+      color: #94a3b8;
+      letter-spacing: 0.08em;
+    }
+    .spec-tile b {
+      display: block;
+      font-family: Consolas, monospace;
+      font-size: 0.74rem;
+      color: #f1f5f9;
+      margin-top: 2px;
+    }
+    .card-features {
+      list-style: none;
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .card-features li {
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-features li::before {
+      content: '▸';
+      color: #38bdf8;
+      font-size: 0.7rem;
+    }
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .card-action-btn {
+      flex: 1 1 46%;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.16);
+      color: #e0f2fe;
+      font-family: Consolas, monospace;
+      font-size: 0.68rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .card-action-btn:hover { background: rgba(56, 189, 248, 0.30); }
+    .card-action-btn.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.34); color: #fff; }
+    .card-sliders {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .card-slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: Consolas, monospace;
+      font-size: 0.68rem;
+      color: #cbd5e1;
+    }
+    .card-slider-row input[type="range"] { flex: 1; accent-color: #38bdf8; }
+    .fleet-mini-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .fleet-mini-card {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .fleet-mini-card:hover {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .fleet-mini-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .fleet-mini-sub {
+      font-family: Consolas, monospace;
+      font-size: 0.62rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .info-card .specs {
+      font-family: Consolas, monospace;
+      font-size: 0.68rem;
+      color: #94a3b8;
+      margin-top: 6px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="viewer-canvas"></canvas>
+
+  <header class="topbar">
+    <div class="title">
+      <h1>OCULUS WING · 3D BLUEPRINT MODEL PREVIEW</h1>
+      <p>Drag to orbit · Scroll to zoom · Right-drag to pan (Not yet added to live game)</p>
+    </div>
+    <div class="aircraft-tabs" id="aircraft-tabs">
+      <button class="tab-btn active" data-id="all">Military (5)</button>
+      <button class="tab-btn" data-id="all-commercial">Commercial (3)</button>
+      <button class="tab-btn" data-id="all-gse">Ground GSE (5)</button>
+      <button class="tab-btn" data-id="f22">F-22</button>
+      <button class="tab-btn" data-id="a10">A-10</button>
+      <button class="tab-btn" data-id="b1b">B-1B</button>
+      <button class="tab-btn" data-id="b2">B-2</button>
+      <button class="tab-btn" data-id="c130">C-130</button>
+      <button class="tab-btn" data-id="b747">747-400</button>
+      <button class="tab-btn" data-id="b747f">747-400F</button>
+      <button class="tab-btn" data-id="a320">A320neo</button>
+      <button class="tab-btn" data-id="tug">Pushback Tug</button>
+      <button class="tab-btn" data-id="highloader">High Loader</button>
+      <button class="tab-btn" data-id="fueltruck">Fuel Truck</button>
+      <button class="tab-btn" data-id="smalltug">Compact Tug</button>
+      <button class="tab-btn" data-id="cargotruck">Cargo Truck</button>
+      <button class="tab-btn" data-id="dock-747f">🤝 747F + Loader</button>
+    </div>
+  </header>
+
+  <aside class="info-card" id="info-card">
+    <div id="info-card-body"></div>
+    <div class="specs hidden" id="info-specs"></div>
+  </aside>
+
+  <footer class="controls-bar">
+    <div class="ctrl-group">
+      <span>CAM:</span>
+      <button class="ctrl-btn" data-cam="hero">3/4</button>
+      <button class="ctrl-btn" data-cam="top">Top</button>
+      <button class="ctrl-btn" data-cam="side">Side</button>
+      <button class="ctrl-btn" data-cam="front">Front</button>
+      <button class="ctrl-btn" data-cam="belly">Belly</button>
+    </div>
+    <div class="divider"></div>
+    <div class="ctrl-group">
+      <button class="ctrl-btn active" id="btn-rotate">Spin: ON</button>
+      <button class="ctrl-btn" id="btn-wire">Wire</button>
+    </div>
+  </footer>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { BLUEPRINT_AIRCRAFT_LIST } from './js/blueprintModels.js';
+
+    const canvas = document.getElementById('viewer-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1526);
+    scene.fog = new THREE.FogExp2(0x0b1526, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.2, 500);
+    camera.position.set(22, 14, 28);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+
+    // Studio Hangar Lighting
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.3));
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.4);
+    keyLight.position.set(24, 38, 20);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    rimLight.position.set(-28, 16, -24);
+    scene.add(rimLight);
+    const bellyLight = new THREE.DirectionalLight(0xe2e8f0, 0.95);
+    bellyLight.position.set(0, -30, 12);
+    scene.add(bellyLight);
+
+    // Hangar Floor Grid (all aircraft tires rest cleanly on y = 0!)
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(110, 64),
+      new THREE.MeshStandardMaterial({ color: 0x111c2d, roughness: 0.85, metalness: 0.15 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.02;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(140, 56, 0x38bdf8, 0x1e3a5f);
+    grid.position.y = 0;
+    grid.material.opacity = 0.35;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    const stage = new THREE.Group();
+    scene.add(stage);
+
+    // Build all 5 models once
+    const built = new Map();
+    for (const item of BLUEPRINT_AIRCRAFT_LIST) {
+      const m = item.builder();
+      built.set(item.id, { meta: item, ...m });
+    }
+
+    let currentMode = 'all';
+    let gearVisible = true;
+    let flapsTarget = 0;
+    let flapsAnim = 0;
+    let doorsTarget = 0;
+    let doorsAnim = 0;
+    let cargoLoadTarget = 1;
+    let cargoLoadAnim = 1;
+    let aileronTarget = 0;
+    let b747Cutaway = false;
+    let autoRotate = true;
+    let wireframe = false;
+
+    // First-person C-130 & 747-400F Walk-Through / Ladder Climb & Cockpit Seating State
+    let walkMode = false;
+    let walkAircraft = 'c130'; // 'c130' | 'b747f'
+    let climbProgress = 0;     // 0..1 along 747-400F crew foyer -> ladder -> upper deck -> cockpit
+    let seatedInCockpit = false;
+    const walkPos = new THREE.Vector3(0, 0.88, 4.45);
+    let walkYaw = 0;   // 0 = looking straight forward (-Z) into the cargo hold & cockpit
+    let walkPitch = 0;
+    const walkKeys = new Set();
+    let isLooking = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+
+    // Warm interior cabin lights for C-130 walk-through
+    const cabinLightA = new THREE.PointLight(0xfef3c7, 2.2, 8);
+    cabinLightA.position.set(0, 1.9, 0.2);
+    const cabinLightB = new THREE.PointLight(0xe0f2fe, 1.6, 6);
+    cabinLightB.position.set(0, 1.9, -4.2);
+    cabinLightA.visible = false;
+    cabinLightB.visible = false;
+    scene.add(cabinLightA, cabinLightB);
+
+    const infoCardBody = document.getElementById('info-card-body');
+    const infoSpecs = document.getElementById('info-specs');
+    let sweepValue = 0.25;
+    let noseDoorTarget = 0;
+    let noseDoorAnim = 0;
+    let entryDoorsTarget = 0;
+    let entryDoorsAnim = 0;
+
+    function toggleNoseDoorState() {
+      noseDoorTarget = noseDoorTarget > 0.5 ? 0 : 1;
+      renderAircraftCard(currentMode);
+    }
+    function toggleEntryDoorsState() {
+      entryDoorsTarget = entryDoorsTarget > 0.5 ? 0 : 1;
+      renderAircraftCard(currentMode);
+    }
+
+    function toggleGearState() {
+      gearVisible = !gearVisible;
+      for (const e of built.values()) {
+        if (e.gear) e.gear.visible = gearVisible;
+      }
+      renderAircraftCard(currentMode);
+    }
+    function toggleFlapsState() {
+      flapsTarget = flapsTarget > 0.5 ? 0 : 1;
+      renderAircraftCard(currentMode);
+    }
+    function toggleDoorsState() {
+      doorsTarget = doorsTarget > 0.5 ? 0 : 1;
+      renderAircraftCard(currentMode);
+    }
+    function toggleC130CargoState() {
+      if (currentMode !== 'c130') showSelection('c130');
+      if (doorsTarget < 0.5) doorsTarget = 1;
+      cargoLoadTarget = cargoLoadTarget > 0.5 ? 0 : 1;
+      renderAircraftCard(currentMode);
+    }
+
+    const AIRCRAFT_CARDS = {
+      f22: {
+        badge: 'STEALTH FIGHTER', badgeClass: '',
+        name: 'F-22 Raptor', maker: 'Lockheed Martin · USAF',
+        len: '62.1 ft', span: '44.5 ft', speed: 'Mach 2.25', engines: '2× F119-PW',
+        features: ['Gold-tinted cockpit + HUD interior', 'Working ailerons & flaperons', 'Ventral missile bay + internal AGMs'],
+        doorLabel: '🚀 Missile Bay'
+      },
+      a10: {
+        badge: 'CLOSE AIR SUPPORT', badgeClass: '',
+        name: 'A-10 Thunderbolt II', maker: 'Fairchild Republic · USAF',
+        len: '53.3 ft', span: '57.5 ft', speed: '439 mph', engines: '2× TF34-GE',
+        features: ['GAU-8/A 30mm rotary nose cannon', 'Armored cockpit + bubble canopy', 'Split wingtip deceleron airbrakes'],
+        doorLabel: '🛑 Split Decelerons'
+      },
+      b1b: {
+        badge: 'SUPERSONIC BOMBER', badgeClass: 'bomber',
+        name: 'B-1B Lancer', maker: 'Rockwell / Boeing · USAF',
+        len: '145.6 ft', span: '137.7 / 78.2 ft', speed: 'Mach 1.25', engines: '4× F101-GE',
+        features: ['Variable-sweep wings (15°–67.5°)', 'Dual rotary ventral bomb bays', 'Dual-pilot bomber flight deck'],
+        doorLabel: '💣 Bomb Bays', hasSweep: true
+      },
+      b2: {
+        badge: 'STEALTH BOMBER', badgeClass: 'bomber',
+        name: 'B-2 Spirit', maker: 'Northrop Grumman · USAF',
+        len: '69.0 ft', span: '172.0 ft', speed: '628 mph', engines: '4× F118-GE',
+        features: ['Exact ±35° / ±215° sawtooth wing', 'Dual side-by-side stealth bomb bays', 'Trailing-edge elevons & S-ducts'],
+        doorLabel: '💣 Bomb Bays'
+      },
+      c130: {
+        badge: 'CARGO TRANSPORT', badgeClass: 'cargo',
+        name: 'C-130 Hercules', maker: 'Lockheed Martin · USAF',
+        len: '97.8 ft', span: '132.6 ft', speed: '366 mph', engines: '4× T56 Props',
+        features: ['Full walk-through cargo hold & stairs', 'Two-stage rear cargo ramp + 3 pallets', '3-tier greenhouse cockpit & Pinocchio nose'],
+        doorLabel: '🚪 Cargo Ramp', isC130: true
+      },
+      b747: {
+        badge: 'WIDEBODY AIRLINER', badgeClass: 'airliner',
+        name: 'Boeing 747-400', maker: 'Boeing Commercial Airplanes',
+        len: '231.8 ft', span: '211.4 ft', speed: 'Mach 0.855', engines: '4× CF6-80C2',
+        features: ['Full 4-Class Double-Deck Cabin (403-pax)', 'Nose First Class · Business + Stairs · Eco+/Eco', 'Upper-deck Business Lounge & Flight Deck'],
+        doorLabel: null, hasCutaway: true
+      },
+      b747f: {
+        badge: 'CARGO FREIGHTER', badgeClass: 'cargo',
+        name: 'Boeing 747-400F', maker: 'Boeing Commercial Freighter',
+        len: '231.8 ft', span: '211.4 ft', speed: 'Mach 0.845', engines: '4× CF6-80C2',
+        features: ['Upward-hinging Nose Door + clear cargo tunnel', 'Port-sidewall L1 crew ladder to Upper Deck', '6-pane Flight Deck + twin rows of ULD pallets'],
+        doorLabel: '👃 Nose Door', hasCutaway: true, is747F: true
+      },
+      a320: {
+        badge: 'NARROWBODY JET', badgeClass: 'airliner',
+        name: 'Airbus A320neo', maker: 'Airbus Commercial Aircraft',
+        len: '123.3 ft', span: '117.5 ft', speed: 'Mach 0.82', engines: '2× LEAP-1A',
+        features: ['Dark Airbus cockpit mask + interior', 'Curved Sharklets & working flaps', 'Hinged lower baggage cargo door'],
+        doorLabel: '📦 Cargo Door'
+      },
+      tug: {
+        badge: 'GROUND GSE · PUSHBACK', badgeClass: 'cargo',
+        name: 'Airplane Pushback Tug', maker: 'Goldhofer AST-1X Towbarless',
+        len: '29.8 ft', span: '11.7 ft (W)', speed: '20 mph', engines: 'Diesel Hydrostatic',
+        features: ['U-shaped towbarless nose-gear cradle & jaws', 'Sloped glass operator cab + red beacon & mirrors', 'Black/white chevron bumper + steerable rear wheels'],
+        doorLabel: '🦾 Clamp Jaws', flapLabel: '⬆ Lift Cradle'
+      },
+      highloader: {
+        badge: 'GROUND GSE · CARGO', badgeClass: 'cargo',
+        name: 'Cargo High Loader', maker: 'Widebody Main-Deck GSE',
+        len: '33.6 ft', span: '13.8 ft (W)', speed: '12 mph', engines: 'Electro-Hydraulic',
+        features: ['Dual articulated X-scissor hydraulic lift decks', 'Elevating side glass operator cab + amber strobe', 'Powered roller-ball decks + ULD container & jacks'],
+        doorLabel: '⬆ Rear Scissor', flapLabel: '⬆ Front Bridge'
+      },
+      fueltruck: {
+        badge: 'GROUND GSE · REFUELER', badgeClass: 'cargo',
+        name: 'Aviation Fuel Truck', maker: 'Jet-A1 Airport Tanker',
+        len: '33.2 ft', span: '8.7 ft (W)', speed: '25 mph', engines: 'Turbo Diesel',
+        features: ['Elliptical Jet-A1 tank + 4 manholes & rear ladder', 'Mid-chassis pump/gauge cabinet + COE forward cab', 'Elevating underwing lift deck & extending fuel hose'],
+        doorLabel: '⛽ Fuel Hose', flapLabel: '⬆ Refuel Lift'
+      },
+      smalltug: {
+        badge: 'GROUND GSE · REGIONAL', badgeClass: 'cargo',
+        name: 'Compact Pushback Tug', maker: 'TUG GT-35 / MA-50 Tractor',
+        len: '17.0 ft', span: '7.2 ft (W)', speed: '18 mph', engines: 'Diesel Ballast',
+        features: ['Tapered nose + sloped glass cab & steering wheel', 'Front/rear E-hitches + articulated yellow towbar', 'Twin hinged top engine hatches & steerable wheels'],
+        doorLabel: '🔗 Towbar', flapLabel: '🔧 Engine Hood'
+      },
+      cargotruck: {
+        badge: 'GROUND GSE · FLATBED', badgeClass: 'cargo',
+        name: 'Cargo Flatbed Truck', maker: 'Elongated COE ULD Roller Truck',
+        len: '44.7 ft', span: '13.5 ft (W)', speed: '35 mph', engines: 'Turbo Diesel 6×4',
+        features: ['Elongated Fuel-Truck COE chassis + tandem dual rear axles', 'Roller-ball flatbed matched flush to lowered High Loader', 'Folding rear ULD pallet stop + hinged cab doors'],
+        doorLabel: '🔓 Rear Stop', noFlapBtn: true
+      },
+      'dock-747f': {
+        badge: '1:1 UNLOAD CHAIN CHECK', badgeClass: 'cargo',
+        name: '747-400F + Loader + Truck', maker: 'True 1:1 Nose → Scissor → Flatbed',
+        len: '231.8 ft', span: '18.7 ft Sill', speed: 'Docked', engines: 'Independent Controls',
+        features: ['747-400F Nose Door opens 110° independently', 'High Loader Rear Lift lowers flush to Cargo Truck rollers', 'Front Bridge stays locked to 747-400F main deck sill'],
+        doorLabel: '⬆ Rear Lift', flapLabel: '⬆ Front Bridge', hasIndependentNose: true, hasCutaway: true
+      }
+    };
+
+    function renderAircraftCard(id) {
+      infoSpecs.classList.add('hidden');
+      if (id === 'all' || id === 'all-commercial' || id === 'all-gse') {
+        const isMil = id === 'all';
+        const isGse = id === 'all-gse';
+        const ids = isMil ? ['f22', 'a10', 'b1b', 'b2', 'c130'] : (isGse ? ['tug', 'highloader', 'fueltruck', 'smalltug', 'cargotruck'] : ['b747', 'b747f', 'a320']);
+        infoCardBody.innerHTML = `
+          <span class="card-badge ${isMil ? '' : (isGse ? 'cargo' : 'airliner')}">${isMil ? 'MILITARY FLEET · 1:1 SCALE' : (isGse ? 'GROUND SUPPORT EQUIPMENT · 1:1' : 'COMMERCIAL FLEET · 1:1 SCALE')}</span>
+          <h2>${isMil ? 'Military Blueprint Fleet' : (isGse ? 'Airport Ground GSE' : 'Commercial Airliners')}</h2>
+          <div class="role">Click any card below to inspect in 3D</div>
+          <div class="fleet-mini-list">
+            ${ids.map((aid) => {
+              const c = AIRCRAFT_CARDS[aid];
+              return `<div class="fleet-mini-card" data-pick="${aid}">
+                <div class="fleet-mini-top"><span>${c.name}</span><span style="color:#38bdf8;font-size:0.65rem">${c.badge.split(' ')[0]}</span></div>
+                <div class="fleet-mini-sub">Len ${c.len} · ${c.span} · ${c.engines}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+        infoCardBody.querySelectorAll('[data-pick]').forEach((el) => {
+          el.addEventListener('click', () => showSelection(el.dataset.pick));
+        });
+        return;
+      }
+
+      const c = AIRCRAFT_CARDS[id];
+      if (!c) return;
+      const isGseVehicle = ['tug', 'highloader', 'fueltruck', 'smalltug', 'cargotruck', 'dock-747f'].includes(id);
+      const hasGear = !isGseVehicle;
+      const flapText = c.flapLabel
+        ? `${c.flapLabel}${flapsTarget > 0.5 ? ' ✓' : ''}`
+        : (flapsTarget > 0.5 ? '✈ Flaps: DN' : '✈ Flaps: UP');
+      const doorIsNose = id === 'b747f';
+      const doorActive = doorIsNose ? (noseDoorTarget > 0.5) : (doorsTarget > 0.5);
+      const doorText = c.doorLabel ? `${c.doorLabel}${doorActive ? ' ✓' : ''}` : '';
+      const walkBtnActive = walkMode && walkAircraft === id;
+      const sweepDeg = Math.round(15 + sweepValue * (67.5 - 15));
+
+      infoCardBody.innerHTML = `
+        <span class="card-badge ${c.badgeClass}">${c.badge}</span>
+        <h2>${c.name}</h2>
+        <div class="role">${c.maker}</div>
+        <div class="spec-grid">
+          <div class="spec-tile"><span>LENGTH</span><b>${c.len}</b></div>
+          <div class="spec-tile"><span>${isGseVehicle ? 'WIDTH' : 'WINGSPAN'}</span><b>${c.span}</b></div>
+          <div class="spec-tile"><span>MAX SPEED</span><b>${c.speed}</b></div>
+          <div class="spec-tile"><span>PROPULSION</span><b>${c.engines}</b></div>
+        </div>
+        <ul class="card-features">
+          ${c.features.map((f) => `<li>${f}</li>`).join('')}
+        </ul>
+        <div class="card-actions">
+          ${hasGear ? `<button class="card-action-btn ${gearVisible ? 'active' : ''}" id="card-act-gear" type="button">${gearVisible ? '🛞 Gear: DN' : '🛞 Gear: UP'}</button>` : ''}
+          ${c.hasIndependentNose ? `<button class="card-action-btn ${noseDoorTarget > 0.5 ? 'active' : ''}" id="card-act-nosedoor" type="button">${noseDoorTarget > 0.5 ? '👃 Nose Door: OPEN' : '👃 Nose Door'}</button>` : ''}
+          ${!c.noFlapBtn ? `<button class="card-action-btn ${flapsTarget > 0.5 ? 'active' : ''}" id="card-act-flaps" type="button">${flapText}</button>` : ''}
+          ${c.doorLabel ? `<button class="card-action-btn ${doorActive ? 'active' : ''}" id="card-act-door" type="button">${doorText}</button>` : ''}
+          ${isGseVehicle ? `<button class="card-action-btn ${entryDoorsTarget > 0.5 ? 'active' : ''}" id="card-act-cabdoors" type="button">${entryDoorsTarget > 0.5 ? '🚪 Cab Doors: OPEN' : '🚪 Cab Doors'}</button>` : ''}
+          ${c.hasCutaway ? `<button class="card-action-btn ${b747Cutaway ? 'active' : ''}" id="card-act-cutaway" type="button">${b747Cutaway ? '✂ Solid Hull' : '✂ Cabin Cutaway'}</button>` : ''}
+          ${c.isC130 ? `<button class="card-action-btn ${cargoLoadTarget < 0.5 ? 'active' : ''}" id="card-act-cargo" type="button">${cargoLoadTarget > 0.5 ? '📦 Cargo: LOADED' : '📦 Cargo: UNLOADING'}</button>` : ''}
+          ${c.isC130 ? `<button class="card-action-btn ${walkBtnActive ? 'active' : ''}" id="card-act-walk" type="button">${walkBtnActive ? '✕ Exit Walk' : '🚶 Walk C-130'}</button>` : ''}
+          ${c.is747F ? `<button class="card-action-btn ${walkBtnActive ? 'active' : ''}" id="card-act-climb747" type="button">${walkBtnActive ? '✕ Exit Walk' : '🪜 Climb to Cockpit'}</button>` : ''}
+          ${walkBtnActive ? `<button class="card-action-btn ${seatedInCockpit ? 'active' : ''}" id="card-act-sit" type="button">${seatedInCockpit ? '🚶 Stand Up (E)' : '🪑 Sit in Cockpit'}</button>` : ''}
+        </div>
+        <div class="card-sliders">
+          <div class="card-slider-row">
+            <span>${isGseVehicle ? 'STEER:' : 'AIL:'}</span>
+            <input type="range" id="card-slider-ail" min="-1" max="1" step="0.05" value="${aileronTarget}" />
+          </div>
+          ${c.hasSweep ? `<div class="card-slider-row"><span>SWEEP:</span><input type="range" id="card-slider-sweep" min="0" max="1" step="0.01" value="${sweepValue}" /><span id="card-sweep-val">${sweepDeg}°</span></div>` : ''}
+        </div>
+      `;
+      document.getElementById('card-act-gear')?.addEventListener('click', toggleGearState);
+      document.getElementById('card-act-nosedoor')?.addEventListener('click', toggleNoseDoorState);
+      document.getElementById('card-act-flaps')?.addEventListener('click', toggleFlapsState);
+      document.getElementById('card-act-door')?.addEventListener('click', doorIsNose ? toggleNoseDoorState : toggleDoorsState);
+      document.getElementById('card-act-cabdoors')?.addEventListener('click', toggleEntryDoorsState);
+      document.getElementById('card-act-cutaway')?.addEventListener('click', () => {
+        b747Cutaway = !b747Cutaway;
+        built.get('b747')?.controls?.setCutaway?.(b747Cutaway);
+        built.get('b747f')?.controls?.setCutaway?.(b747Cutaway);
+        renderAircraftCard(currentMode);
+      });
+      document.getElementById('card-act-cargo')?.addEventListener('click', toggleC130CargoState);
+      document.getElementById('card-act-walk')?.addEventListener('click', () => {
+        if (walkMode && walkAircraft === 'c130') exitWalkMode();
+        else enterWalkMode();
+      });
+      document.getElementById('card-act-climb747')?.addEventListener('click', () => {
+        if (walkMode && walkAircraft === 'b747f') exitWalkMode();
+        else enter747ClimbMode();
+      });
+      document.getElementById('card-act-sit')?.addEventListener('click', toggleSitCockpit);
+      document.getElementById('card-slider-ail')?.addEventListener('input', (e) => {
+        aileronTarget = parseFloat(e.target.value);
+        for (const item of built.values()) item.controls?.setAilerons(aileronTarget);
+      });
+      document.getElementById('card-slider-sweep')?.addEventListener('input', (e) => {
+        sweepValue = parseFloat(e.target.value);
+        const deg = Math.round(15 + sweepValue * (67.5 - 15));
+        const lbl = document.getElementById('card-sweep-val');
+        if (lbl) lbl.textContent = `${deg}°`;
+        built.get('b1b')?.swingWings?.setSweep(sweepValue);
+      });
+    }
+
+    function exitWalkMode() {
+      if (!walkMode) return;
+      walkMode = false;
+      seatedInCockpit = false;
+      controls.enabled = true;
+      camera.fov = 45;
+      camera.near = 0.2;
+      camera.updateProjectionMatrix();
+      cabinLightA.visible = false;
+      cabinLightB.visible = false;
+      infoSpecs.classList.add('hidden');
+      renderAircraftCard(currentMode);
+      setCameraPreset('hero');
+    }
+
+    function enterWalkMode() {
+      if (currentMode !== 'c130') showSelection('c130');
+      walkMode = true;
+      walkAircraft = 'c130';
+      seatedInCockpit = false;
+      autoRotate = false;
+      btnRotate.textContent = 'Spin: OFF';
+      btnRotate.classList.remove('active');
+      stage.rotation.y = 0;
+
+      // Open the rear cargo ramp automatically!
+      doorsTarget = 1;
+
+      const wi = built.get('c130').walkInfo;
+      walkPos.copy(wi.startPos);
+      walkYaw = 0;
+      walkPitch = 0.04;
+      controls.enabled = false;
+      camera.fov = 65;
+      camera.near = 0.05;
+      camera.updateProjectionMatrix();
+      cabinLightA.position.set(0, 1.9, 0.2);
+      cabinLightB.position.set(0, 1.9, -4.2);
+      cabinLightA.visible = true;
+      cabinLightB.visible = true;
+
+      renderAircraftCard(currentMode);
+      infoSpecs.classList.remove('hidden');
+      infoSpecs.textContent = 'WASD / Arrows to walk up ramp & into cockpit · Drag to look · Click Sit in Cockpit (E)';
+    }
+
+    function enter747ClimbMode() {
+      if (currentMode !== 'b747f') showSelection('b747f');
+      walkMode = true;
+      walkAircraft = 'b747f';
+      climbProgress = 0.0;
+      seatedInCockpit = false;
+      autoRotate = false;
+      btnRotate.textContent = 'Spin: OFF';
+      btnRotate.classList.remove('active');
+      stage.rotation.y = 0;
+
+      const wi = built.get('b747f').walkInfo;
+      const pose = wi.getClimbPose(0);
+      walkPos.copy(pose.pos);
+      walkYaw = pose.yaw; // Facing the steep crew ladder in the forward vestibule!
+      walkPitch = 0.24;   // Looking slightly up the ladder rungs!
+      controls.enabled = false;
+      camera.fov = 68;
+      camera.near = 0.04;
+      camera.updateProjectionMatrix();
+      cabinLightA.position.set(0, wi.yOff + 0.85, -9.4);
+      cabinLightB.position.set(0, wi.yOff + 1.65, -10.4);
+      cabinLightA.visible = true;
+      cabinLightB.visible = true;
+
+      renderAircraftCard(currentMode);
+      infoSpecs.classList.remove('hidden');
+      infoSpecs.textContent = 'HOLD W to climb the 747-400F crew ladder to Upper Deck & Flight Deck · S to descend · Drag to look · E to sit';
+    }
+
+    function toggleSitCockpit() {
+      if (!walkMode) return;
+      seatedInCockpit = !seatedInCockpit;
+      const wi = built.get(walkAircraft).walkInfo;
+      if (seatedInCockpit) {
+        walkPos.copy(wi.pilotSeatEye);
+        walkYaw = 0;
+        walkPitch = walkAircraft === 'b747f' ? -0.10 : -0.17;
+        renderAircraftCard(currentMode);
+        infoSpecs.classList.remove('hidden');
+        infoSpecs.textContent = `SEATED IN ${walkAircraft === 'b747f' ? '747-400F' : 'C-130'} PILOT SEAT · Drag to look around · Press E to stand`;
+      } else {
+        if (walkAircraft === 'b747f') {
+          climbProgress = 0.72;
+          const pose = wi.getClimbPose(climbProgress);
+          walkPos.copy(pose.pos);
+          walkYaw = 0;
+        } else {
+          walkPos.set(0, wi.getEyeY(-3.85), -3.85);
+        }
+        renderAircraftCard(currentMode);
+        infoSpecs.classList.remove('hidden');
+        infoSpecs.textContent = 'HOLD W / S to walk or climb · Drag to look · Press E to sit in pilot seat';
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (!walkMode) return;
+      walkKeys.add(e.code);
+      if (e.code === 'KeyE') toggleSitCockpit();
+      if (e.code === 'Escape') exitWalkMode();
+    });
+    window.addEventListener('keyup', (e) => walkKeys.delete(e.code));
+    canvas.addEventListener('mousedown', (e) => {
+      if (!walkMode) return;
+      isLooking = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { isLooking = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!walkMode || !isLooking) return;
+      walkYaw -= (e.clientX - lastMouseX) * 0.0045;
+      walkPitch = THREE.MathUtils.clamp(walkPitch - (e.clientY - lastMouseY) * 0.004, -1.1, 1.1);
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+
+    function setCameraPreset(preset) {
+      let dist = 12;
+      if (currentMode === 'all') dist = 46;
+      else if (currentMode === 'all-commercial') dist = 62;
+      else if (currentMode === 'all-gse') dist = 13.5;
+      else if (currentMode === 'smalltug') dist = 4.5;
+      else if (currentMode === 'cargotruck') dist = 7.4;
+      else if (['tug', 'highloader', 'fueltruck'].includes(currentMode)) dist = 6.2;
+      else if (currentMode === 'dock-747f') dist = 15.2;
+      else if (currentMode === 'b747' || currentMode === 'b747f') dist = 36;
+      else if (['b1b', 'b2', 'c130', 'a320'].includes(currentMode)) dist = 24;
+      const targetY = currentMode === 'dock-747f'
+        ? 1.85
+        : (['tug', 'highloader', 'fueltruck', 'smalltug', 'cargotruck', 'all-gse'].includes(currentMode) ? 0.72 : 1.4);
+      const targetZ = currentMode === 'dock-747f' ? -10.5 : 0;
+      controls.target.set(0, targetY, targetZ);
+      if (preset === 'hero') camera.position.set(dist * 0.72, targetY + dist * 0.28, targetZ - dist * 0.65);
+      else if (preset === 'top') camera.position.set(0.01, dist * 1.28, targetZ + 0.01);
+      else if (preset === 'side') camera.position.set(dist * 1.05, targetY + 0.3, targetZ);
+      else if (preset === 'front') camera.position.set(0, targetY + 0.4, targetZ - dist * 1.1);
+      else if (preset === 'belly') {
+        camera.position.set(dist * 0.42, -dist * 0.38, targetZ + dist * 0.52);
+      }
+      floor.visible = preset !== 'belly';
+      grid.visible = preset !== 'belly';
+      controls.update();
+    }
+
+    function showSelection(id) {
+      currentMode = id;
+      stage.clear();
+      stage.rotation.y = 0;
+
+      // Reset any custom rotations from docking view
+      for (const e of built.values()) e.group.rotation.y = 0;
+
+      if (id === 'dock-747f') {
+        // Line up Boeing 747-400F Nose Cargo Sill -> High Loader -> Elongated Cargo Flatbed Truck!
+        const b747f = built.get('b747f');
+        const loader = built.get('highloader');
+        const truck = built.get('cargotruck');
+        b747f.group.position.set(0, 0, 4.0);      // Open nose sill at world z = -8.00!
+        loader.group.position.set(0, 0, -10.12);  // Front rubber dock bumper (local z = -2.05) meets world z = -8.07!
+        loader.group.rotation.y = Math.PI;        // Face High Loader front bridge directly into open 747-400F nose!
+        truck.group.position.set(0, 0, -14.82);   // Rear roller flatbed end (local z = +2.67) meets High Loader rear lift at z = -12.15!
+        truck.group.rotation.y = 0;               // Cab faces forward (-Z), roller bed backed flush to High Loader rear deck!
+        stage.add(b747f.group, loader.group, truck.group);
+        // Independent Nose Door stays OPEN (110°), Front Bridge UP flush to 747-400F, Rear Lift DOWN flush with Cargo Truck rollers!
+        noseDoorTarget = 1;
+        flapsTarget = 1;
+        doorsTarget = 0;
+        truck.controls?.setDoors(1); // Fold rear pallet stop down so cargo rolls smoothly from High Loader onto flatbed!
+        autoRotate = false;
+        btnRotate.textContent = 'Spin: OFF';
+        btnRotate.classList.remove('active');
+      } else if (id === 'all') {
+        const slots = [
+          { id: 'f22',  x:  -6.5, z: -12.5 },
+          { id: 'a10',  x:   6.5, z: -12.5 },
+          { id: 'b1b',  x:   0.0, z:   2.5 },
+          { id: 'b2',   x: -18.5, z:   8.5 },
+          { id: 'c130', x:  18.5, z:   7.5 }
+        ];
+        for (const s of slots) {
+          const entry = built.get(s.id);
+          entry.group.position.set(s.x, 0, s.z);
+          stage.add(entry.group);
+        }
+      } else if (id === 'all-commercial') {
+        const slots = [
+          { id: 'a320',  x: -24.5, z: -2.0 },
+          { id: 'b747',  x:   0.0, z:  2.0 },
+          { id: 'b747f', x:  28.0, z:  2.0 }
+        ];
+        for (const s of slots) {
+          const entry = built.get(s.id);
+          entry.group.position.set(s.x, 0, s.z);
+          stage.add(entry.group);
+        }
+      } else if (id === 'all-gse') {
+        const slots = [
+          { id: 'tug',        x: -4.2, z: -2.0 },
+          { id: 'highloader', x:  0.0, z: -2.0 },
+          { id: 'smalltug',   x:  4.2, z: -2.0 },
+          { id: 'fueltruck',  x: -2.6, z:  2.8 },
+          { id: 'cargotruck', x:  2.6, z:  2.8 }
+        ];
+        for (const s of slots) {
+          const entry = built.get(s.id);
+          entry.group.position.set(s.x, 0, s.z);
+          stage.add(entry.group);
+        }
+      } else {
+        const entry = built.get(id);
+        entry.group.position.set(0, 0, 0);
+        stage.add(entry.group);
+      }
+
+      renderAircraftCard(id);
+
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.id === id);
+      });
+      setCameraPreset('hero');
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (walkMode) exitWalkMode();
+        showSelection(btn.dataset.id);
+      });
+    });
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (walkMode) exitWalkMode();
+        setCameraPreset(btn.dataset.cam);
+      });
+    });
+
+    const btnRotate = document.getElementById('btn-rotate');
+    btnRotate.addEventListener('click', () => {
+      autoRotate = !autoRotate;
+      btnRotate.textContent = autoRotate ? 'Spin: ON' : 'Spin: OFF';
+      btnRotate.classList.toggle('active', autoRotate);
+    });
+
+    const btnWire = document.getElementById('btn-wire');
+    let wireMode = 0; // 0 = Solid, 1 = Mesh + Wire (solid body meshed around wires!), 2 = Wire Only
+    const wireOverlayMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false
+    });
+    function applyWireMode(mode) {
+      wireMode = mode;
+      wireframe = mode === 2;
+      btnWire.textContent = mode === 1 ? 'Mesh + Wire' : (mode === 2 ? 'Wire: ONLY' : 'Wire');
+      btnWire.classList.toggle('active', mode !== 0);
+      for (const e of built.values()) {
+        const meshes = [];
+        e.group.traverse((obj) => {
+          if (obj.isMesh && !obj.userData.isWireOverlay) meshes.push(obj);
+        });
+        for (const obj of meshes) {
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((m) => {
+              m.wireframe = (mode === 2);
+              m.polygonOffset = (mode === 1);
+              m.polygonOffsetFactor = mode === 1 ? 1 : 0;
+              m.polygonOffsetUnits = mode === 1 ? 1 : 0;
+            });
+          }
+          if (!obj.isInstancedMesh && obj.geometry) {
+            if (mode === 1) {
+              if (!obj.userData.wireOverlayMesh) {
+                const ov = new THREE.Mesh(obj.geometry, wireOverlayMat);
+                ov.userData.isWireOverlay = true;
+                ov.renderOrder = 2;
+                obj.add(ov);
+                obj.userData.wireOverlayMesh = ov;
+              }
+              obj.userData.wireOverlayMesh.visible = true;
+            } else if (obj.userData.wireOverlayMesh) {
+              obj.userData.wireOverlayMesh.visible = false;
+            }
+          }
+        }
+      }
+    }
+    btnWire.addEventListener('click', () => {
+      applyWireMode((wireMode + 1) % 3);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    showSelection('all');
+
+    let last = performance.now();
+    const walkEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      if (autoRotate && !walkMode) stage.rotation.y += dt * 0.25;
+
+      // Smoothly animate flaps & bomb/cargo bay doors across all 5 aircraft!
+      if (Math.abs(flapsTarget - flapsAnim) > 0.002) {
+        flapsAnim += (flapsTarget - flapsAnim) * Math.min(1, dt * 6);
+        for (const e of built.values()) e.controls?.setFlaps(flapsAnim);
+      }
+      if (Math.abs(doorsTarget - doorsAnim) > 0.002) {
+        doorsAnim += (doorsTarget - doorsAnim) * Math.min(1, dt * 4.5);
+        for (const [vid, e] of built.entries()) {
+          if (vid === 'b747f') continue; // 747-400F Nose Door is independently controlled via noseDoorAnim!
+          if (vid === 'cargotruck' && currentMode === 'dock-747f') continue; // Keep rear pallet stop folded open while docked!
+          e.controls?.setDoors(doorsAnim);
+        }
+      }
+      if (Math.abs(noseDoorTarget - noseDoorAnim) > 0.002) {
+        noseDoorAnim += (noseDoorTarget - noseDoorAnim) * Math.min(1, dt * 4.5);
+        built.get('b747f')?.controls?.setDoors(noseDoorAnim);
+      }
+      if (Math.abs(entryDoorsTarget - entryDoorsAnim) > 0.002) {
+        entryDoorsAnim += (entryDoorsTarget - entryDoorsAnim) * Math.min(1, dt * 6);
+        for (const e of built.values()) e.controls?.setEntryDoors?.(entryDoorsAnim);
+      }
+      if (Math.abs(cargoLoadTarget - cargoLoadAnim) > 0.002) {
+        cargoLoadAnim += (cargoLoadTarget - cargoLoadAnim) * Math.min(1, dt * 1.8);
+        built.get('c130')?.controls?.setCargoLoad?.(cargoLoadAnim);
+      }
+
+      // Spin C-130 propellers gently!
+      const c130 = built.get('c130');
+      if (c130) {
+        for (const p of c130.props) p.rotation.z += dt * 14;
+      }
+
+      const activeWalkObj = built.get(walkAircraft);
+      if (walkMode && activeWalkObj?.walkInfo) {
+        if (!seatedInCockpit) {
+          if (walkAircraft === 'b747f') {
+            const prevProg = climbProgress;
+            if (walkKeys.has('KeyW') || walkKeys.has('ArrowUp')) climbProgress = Math.min(1, climbProgress + dt * 0.34);
+            if (walkKeys.has('KeyS') || walkKeys.has('ArrowDown')) climbProgress = Math.max(0, climbProgress - dt * 0.34);
+            const pose = activeWalkObj.walkInfo.getClimbPose(climbProgress);
+            walkPos.lerp(pose.pos, Math.min(1, dt * 10));
+            // Smoothly turn forward toward the Flight Deck once stepping off the top of the ladder!
+            if (prevProg <= 0.55 && climbProgress > 0.55) {
+              walkYaw = 0;
+              walkPitch = -0.05;
+            } else if (prevProg > 0.55 && climbProgress <= 0.55) {
+              walkYaw = Math.PI;
+              walkPitch = 0.22;
+            }
+          } else {
+            const spd = 2.6 * dt;
+            const fwdX = -Math.sin(walkYaw);
+            const fwdZ = -Math.cos(walkYaw);
+            const rightX = Math.cos(walkYaw);
+            const rightZ = -Math.sin(walkYaw);
+            if (walkKeys.has('KeyW') || walkKeys.has('ArrowUp')) {
+              walkPos.x += fwdX * spd;
+              walkPos.z += fwdZ * spd;
+            }
+            if (walkKeys.has('KeyS') || walkKeys.has('ArrowDown')) {
+              walkPos.x -= fwdX * spd;
+              walkPos.z -= fwdZ * spd;
+            }
+            if (walkKeys.has('KeyD') || walkKeys.has('ArrowRight')) {
+              walkPos.x += rightX * spd;
+              walkPos.z += rightZ * spd;
+            }
+            if (walkKeys.has('KeyA') || walkKeys.has('ArrowLeft')) {
+              walkPos.x -= rightX * spd;
+              walkPos.z -= rightZ * spd;
+            }
+            // Keep pilot cleanly inside the C-130 ramp -> cargo bay -> stairs -> flight deck aisle!
+            walkPos.z = THREE.MathUtils.clamp(walkPos.z, -4.45, 5.20);
+            const maxHalfW = walkPos.z < -3.6 ? 0.48 : (walkPos.z < 1.7 ? 0.44 : 0.50);
+            walkPos.x = THREE.MathUtils.clamp(walkPos.x, -maxHalfW, maxHalfW);
+            walkPos.y = THREE.MathUtils.lerp(walkPos.y, activeWalkObj.walkInfo.getEyeY(walkPos.z), Math.min(1, dt * 10));
+          }
+        }
+        camera.position.copy(walkPos);
+        walkEuler.set(walkPitch, walkYaw, 0, 'YXZ');
+        camera.quaternion.setFromEuler(walkEuler);
+      } else {
+        controls.update();
+      }
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OCULUS WING — Head &amp; Eye-Controlled Flight Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D WebGL Scene -->
+  <canvas id="sim-canvas"></canvas>
+
+  <!-- Fighter Jet 2D Glass HUD -->
+  <canvas id="hud-canvas"></canvas>
+
+  <!-- Top Telemetry & Controls Bar -->
+  <header id="top-bar" class="glass-bar hidden">
+    <div class="brand-compact">
+      <span class="pulse-dot" id="tracking-dot"></span>
+      <span class="brand-title">OCULUS WING</span>
+      <span id="control-mode-badge" class="badge">MOUSE MODE</span>
+    </div>
+
+    <div class="score-cluster">
+      <div class="stat-pill">
+        <span class="stat-label">SCORE</span>
+        <span class="stat-value" id="hud-score">0</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">RINGS</span>
+        <span class="stat-value" id="hud-rings">0</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">STREAK</span>
+        <span class="stat-value accent-amber" id="hud-streak">x1</span>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <button id="btn-home" class="hud-btn" title="Return to Mode Select Home Screen">
+        <span>🏠</span> Modes
+      </button>
+      <button id="btn-hangar" class="hud-btn" title="Spawn Aircraft (H or 1-5)">
+        <span>🛩</span> F-22 Raptor
+      </button>
+      <button id="btn-flares" class="hud-btn" title="Deploy Countermeasure Flares (Thumb+Index or X)">
+        <span>🔥</span> Flares 30
+      </button>
+      <button id="btn-fire-agm" class="hud-btn" title="Class Primary Payload (Thumb+Middle or E)">
+        <span>🚀</span> AGM 12
+      </button>
+      <button id="btn-cannon" class="hud-btn" title="Fire Fighter Cannon (Q)">
+        <span>🔫</span> Gun (Q)
+      </button>
+      <button id="btn-gear" class="hud-btn active" title="Toggle Landing Gear (G)">
+        <span>🛞</span> Gear DN
+      </button>
+      <button id="btn-flaps" class="hud-btn" title="Toggle Landing Flaps (F)">
+        <span>✈</span> Flaps UP
+      </button>
+      <button id="btn-calibrate" class="hud-btn" title="Recenter head tracking (C)">
+        <span>◎</span> Recenter
+      </button>
+      <button id="btn-time" class="hud-btn" title="Cycle Day / Sunset / Night (N)">
+        <span>☀</span> 15:30
+      </button>
+      <button id="btn-camera" class="hud-btn" title="Toggle Chase / Cockpit view (V)">
+        <span>🎥</span> Chase
+      </button>
+      <button id="btn-mode" class="hud-btn" title="Switch Head / Mouse control">
+        <span>👤</span> Head Mode
+      </button>
+      <button id="btn-flightplan" class="hud-btn" title="Create &amp; File Flight Plan with ATC (P)">
+        <span>📋</span> Plan
+      </button>
+      <button id="btn-controls" class="hud-btn" title="Open Flight Controls Guide (K)">
+        <span>📖</span> Controls
+      </button>
+      <button id="btn-settings" class="hud-btn" title="Flight &amp; Head Tracking Settings">
+        <span>⚙</span>
+      </button>
+      <button id="btn-mute" class="hud-btn" title="Toggle Sound (M)">
+        <span>🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Unified Low-Profile Bottom Cockpit MFD Console (ATC · Engine Gauges · Head Sensor) -->
+  <footer id="cockpit-dash" class="hidden">
+    <!-- Left MFD: ATC Radio & Checklist -->
+    <section id="atc-panel" class="mfd-bay mfd-atc">
+      <div class="atc-header">
+        <span class="atc-freq-dot"></span>
+        <span id="atc-station">OCULUS TOWER · 118.70</span>
+        <span id="atc-callsign" class="atc-callsign">RAPTOR 1</span>
+      </div>
+      <p id="atc-transcript" class="atc-transcript">Contact Tower on 118.70 for takeoff clearance.</p>
+      <div class="atc-bottom-row">
+        <ul id="atc-checklist" class="atc-checklist-inline"></ul>
+        <div class="atc-btn-row">
+          <button id="btn-atc-action" class="atc-action-btn" type="button">📻 Takeoff (T)</button>
+          <button id="btn-atc-tow" class="atc-tow-btn hidden" type="button">🚜 Pushback (U)</button>
+          <button id="btn-gse-refuel" class="atc-tow-btn hidden" type="button">⛽ Refuel (J)</button>
+          <button id="btn-ground-ops" class="atc-tow-btn hidden" type="button">🚛 Unload Cargo (L)</button>
+          <button id="btn-atc-emergency" class="atc-emergency-btn hidden" type="button">🚨 Scramble</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center MFD: Engine Instruments (Thrust · Boost · Fuel) -->
+    <section id="bottom-left-hud" class="mfd-bay mfd-gauges">
+      <div class="mfd-title">ENGINE &amp; FUEL</div>
+      <div class="gauge-row">
+        <span class="gauge-label">THRUST</span>
+        <div class="gauge-track">
+          <div id="throttle-bar" class="gauge-fill cyan" style="width: 65%"></div>
+        </div>
+        <span id="throttle-pct" class="gauge-num">65%</span>
+      </div>
+      <div class="gauge-row">
+        <span class="gauge-label">BOOST</span>
+        <div class="gauge-track">
+          <div id="boost-bar" class="gauge-fill amber" style="width: 100%"></div>
+        </div>
+        <span id="boost-status" class="gauge-num">RDY</span>
+      </div>
+      <div class="gauge-row" id="fuel-row">
+        <span class="gauge-label">FUEL</span>
+        <div class="gauge-track">
+          <div id="fuel-bar" class="gauge-fill cyan" style="width: 100%; background: linear-gradient(90deg, #059669, #34d399);"></div>
+        </div>
+        <span id="fuel-pct" class="gauge-num">100%</span>
+      </div>
+    </section>
+
+    <!-- Right MFD: Compact Head & Hand Tracking Sensor -->
+    <section id="pip-container" class="mfd-bay mfd-sensor">
+      <div class="pip-header">
+        <span id="pip-status-text">HEAD SENSOR</span>
+        <span id="pip-fps">-- FPS</span>
+      </div>
+      <div class="pip-video-wrap">
+        <video id="webcam-video" autoplay playsinline muted></video>
+        <canvas id="eye-overlay-canvas" width="240" height="180"></canvas>
+        <div id="pip-placeholder">
+          <span>Cam Off</span>
+        </div>
+      </div>
+      <div class="pip-footer">
+        <span id="gaze-readout">X: 0.00 Y: 0.00</span>
+        <span id="blink-indicator" class="blink-pill">BLINK</span>
+      </div>
+    </section>
+  </footer>
+
+  <!-- Flight Plan Filing Drawer (Required before ATC Takeoff Clearance) -->
+  <aside id="flightplan-panel" class="glass-panel hidden">
+    <div class="panel-header">
+      <h3>ATC FLIGHT PLAN FILING</h3>
+      <button id="btn-close-flightplan" class="icon-close">✕</button>
+    </div>
+
+    <div class="fp-grid-2">
+      <div class="setting-group">
+        <label for="fp-callsign">Callsign</label>
+        <input type="text" id="fp-callsign" class="fp-input" maxlength="16" value="RAPTOR 1" />
+      </div>
+      <div class="setting-group">
+        <label for="fp-alt">Cruise Alt</label>
+        <select id="fp-alt">
+          <option value="500 FT">500 FT (Low)</option>
+          <option value="1,200 FT" selected>1,200 FT (Std)</option>
+          <option value="2,500 FT">2,500 FT (Cruise)</option>
+          <option value="5,000 FT">5,000 FT (High)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="fp-grid-2">
+      <div class="setting-group">
+        <label for="fp-dep-rwy">Takeoff Runway</label>
+        <select id="fp-dep-rwy">
+          <option value="RWY 36">RWY 36 (North)</option>
+          <option value="RWY 18">RWY 18 (South)</option>
+        </select>
+      </div>
+      <div class="setting-group">
+        <label for="fp-dest">Landing Runway</label>
+        <select id="fp-dest"></select>
+      </div>
+    </div>
+
+    <div class="setting-group">
+      <label for="fp-mission">Mission / Flight Type</label>
+      <select id="fp-mission"></select>
+    </div>
+
+    <!-- Commercial Cargo Load Size (controls how many Cargo Flatbed Trucks are dispatched for 747-400F!) -->
+    <div id="fp-cargo-section" class="setting-group hidden">
+      <label for="fp-cargo-load">747-400F Cargo Load Size</label>
+      <select id="fp-cargo-load">
+        <option value="1">Light Freight · 1 ULD (1 Cargo Truck)</option>
+        <option value="2" selected>Standard Freight · 2 ULDs (1 Cargo Truck)</option>
+        <option value="3">Heavy Freight · 3 ULDs (2 Cargo Trucks)</option>
+        <option value="4">Max Freight · 4 ULDs (2 Cargo Trucks)</option>
+      </select>
+    </div>
+
+    <!-- Military Tactical Target Map (AFB + Strongholds + Depots + Drop Zones) -->
+    <div id="fp-map-section" class="setting-group">
+      <div class="fp-map-header">
+        <label for="fp-target">Target Map (Click Target)</label>
+        <span id="fp-target-badge" class="fp-target-badge">NONE SELECTED</span>
+      </div>
+      <div class="fp-map-wrap">
+        <canvas id="fp-tactical-map" width="332" height="210"></canvas>
+      </div>
+      <div class="fp-map-legend">
+        <span><i class="leg-afb"></i> AFB</span>
+        <span><i class="leg-sam"></i> Stronghold</span>
+        <span><i class="leg-depot"></i> Depot</span>
+        <span><i class="leg-dz"></i> Drop Zone</span>
+      </div>
+      <select id="fp-target"></select>
+      <p id="fp-target-error" class="fp-error hidden">Select a primary target on the map before filing.</p>
+    </div>
+
+    <button id="btn-submit-fp" class="primary-btn full-width" type="button">
+      ✓ File Flight Plan with ATC
+    </button>
+  </aside>
+
+  <!-- Openable Tabbed Flight Controls Reference Panel -->
+  <aside id="controls-panel" class="glass-panel hidden">
+    <div class="panel-header">
+      <h3>FLIGHT CONTROLS GUIDE</h3>
+      <button id="btn-close-controls" class="icon-close">✕</button>
+    </div>
+    <div class="ctrl-tabs">
+      <button class="ctrl-tab active" data-ctrl-tab="head" type="button">👤 Head &amp; Hand</button>
+      <button class="ctrl-tab" data-ctrl-tab="keyboard" type="button">⌨️ Keyboard &amp; Mouse</button>
+    </div>
+
+    <div id="ctrl-tab-head" class="ctrl-tab-body">
+      <div class="ctrl-row"><span>Turn / Tilt Head Left &amp; Right</span><b>Bank &amp; Steer</b></div>
+      <div class="ctrl-row"><span>Tilt Chin Up / Down</span><b>Climb &amp; Dive</b></div>
+      <div class="ctrl-row"><span>Hold Both Eyes Closed (0.3s)</span><b>Afterburner Boost</b></div>
+      <div class="ctrl-row"><span>Thumb + Index Finger Pinch</span><b>Deploy Flares (Military)</b></div>
+      <div class="ctrl-row"><span>Thumb + Middle Finger Pinch</span><b>Fire AGM / Bomb / Pallet</b></div>
+      <div class="ctrl-row"><span>Press <b>C</b></span><b>Recenter Head Neutral</b></div>
+    </div>
+
+    <div id="ctrl-tab-keyboard" class="ctrl-tab-body hidden">
+      <div class="ctrl-row"><span>Mouse / <b>A D</b> / Arrows</span><b>Roll, Pitch &amp; Steer</b></div>
+      <div class="ctrl-row"><span><b>W</b> / <b>S</b></span><b>Throttle Up / Down</b></div>
+      <div class="ctrl-row"><span><b>Space</b></span><b>Afterburner Boost</b></div>
+      <div class="ctrl-row"><span><b>P</b> / <b>T</b> / <b>U</b></span><b>Flight Plan / ATC / Tow</b></div>
+      <div class="ctrl-row"><span><b>G</b> / <b>F</b> / <b>B</b></span><b>Gear / Flaps / Brakes</b></div>
+      <div class="ctrl-row"><span><b>E</b> / <b>Q</b> / <b>X</b></span><b>Payload / Gun / Flares</b></div>
+      <div class="ctrl-row"><span><b>H</b> or <b>1–5</b></span><b>Aircraft Hangar</b></div>
+      <div class="ctrl-row"><span><b>V</b> / <b>N</b></span><b>View / Day-Night</b></div>
+    </div>
+  </aside>
+
+  <!-- Settings Drawer -->
+  <aside id="settings-panel" class="glass-panel hidden">
+    <div class="panel-header">
+      <h3>FLIGHT &amp; TRACKING SETTINGS</h3>
+      <button id="btn-close-settings" class="icon-close">✕</button>
+    </div>
+
+    <div class="setting-group">
+      <label for="select-tracking-mode">Tracking Input</label>
+      <select id="select-tracking-mode">
+        <option value="head-only" selected>Head Movements Only (Recommended)</option>
+        <option value="hybrid">Head + Eye Gaze</option>
+        <option value="eye-only">Pure Eye Gaze Only</option>
+        <option value="mouse">Mouse / Keyboard Only</option>
+      </select>
+    </div>
+
+    <div class="setting-group">
+      <div class="label-row">
+        <label for="slider-sens-x">Horizontal Sensitivity (Roll)</label>
+        <span id="val-sens-x">1.4x</span>
+      </div>
+      <input type="range" id="slider-sens-x" min="0.5" max="3.0" step="0.1" value="1.4" />
+    </div>
+
+    <div class="setting-group">
+      <div class="label-row">
+        <label for="slider-sens-y">Vertical Sensitivity (Pitch)</label>
+        <span id="val-sens-y">1.5x</span>
+      </div>
+      <input type="range" id="slider-sens-y" min="0.5" max="3.0" step="0.1" value="1.5" />
+    </div>
+
+    <div class="setting-group">
+      <div class="label-row">
+        <label for="slider-deadzone">Center Deadzone</label>
+        <span id="val-deadzone">0.12</span>
+      </div>
+      <input type="range" id="slider-deadzone" min="0.02" max="0.35" step="0.01" value="0.12" />
+    </div>
+
+    <div class="setting-group">
+      <div class="label-row">
+        <label for="slider-smoothing">Gaze Smoothing</label>
+        <span id="val-smoothing">0.22</span>
+      </div>
+      <input type="range" id="slider-smoothing" min="0.08" max="0.60" step="0.02" value="0.22" />
+    </div>
+
+    <div class="setting-group checkbox-row">
+      <input type="checkbox" id="chk-invert-pitch" />
+      <label for="chk-invert-pitch">Invert Pitch (Look Up = Dive)</label>
+    </div>
+
+    <div class="setting-group checkbox-row">
+      <input type="checkbox" id="chk-blink-boost" checked />
+      <label for="chk-blink-boost">Deliberate Blink Triggers Afterburner</label>
+    </div>
+
+    <div class="setting-group checkbox-row">
+      <input type="checkbox" id="chk-auto-level" checked />
+      <label for="chk-auto-level">Gentle Auto-Level in Deadzone</label>
+    </div>
+  </aside>
+
+  <!-- Aircraft Hangar Selector Drawer -->
+  <aside id="hangar-panel" class="glass-panel hidden">
+    <div class="panel-header">
+      <h3 id="hangar-title">MILITARY AIRCRAFT HANGAR</h3>
+      <button id="btn-close-hangar" class="icon-close">✕</button>
+    </div>
+    <p class="hangar-sub">Click any aircraft (or press <b>1–5</b>) to spawn immediately.</p>
+    <div id="hangar-list" class="hangar-list"></div>
+  </aside>
+
+  <!-- Calibration Toast Overlay -->
+  <div id="calibration-overlay" class="hidden">
+    <div class="cal-ring"></div>
+    <div class="cal-dot"></div>
+    <p id="cal-text">LOOK STRAIGHT AT THE CENTER DOT...</p>
+  </div>
+
+  <!-- Ring Pass / Event Toast -->
+  <div id="event-banner" class="hidden"></div>
+
+  <!-- Launch / Briefing Modal -->
+  <div id="start-modal">
+    <div class="modal-card">
+      <div class="modal-badge">NEURAL HEAD-TRACKING FLIGHT SIM</div>
+      <h1>OCULUS WING</h1>
+      <p class="subtitle">
+        Choose your flight mode below—fly with natural head movements so your eyes stay locked on the sky.
+      </p>
+
+      <!-- 3 Game Mode Selector Cards -->
+      <div class="mode-selector" id="mode-selector">
+        <button class="mode-card active" data-mode="military" type="button">
+          <div class="mode-icon">🎖️</div>
+          <strong>MILITARY</strong>
+          <span>Red Sands Warzone · 5 Combat Jets · Flares</span>
+        </button>
+        <button class="mode-card" data-mode="commercial" type="button">
+          <div class="mode-icon">✈️</div>
+          <strong>COMMERCIAL</strong>
+          <span>4-Airport Network · Live AI Traffic · 747/A320</span>
+        </button>
+        <button class="mode-card" data-mode="trick" type="button">
+          <div class="mode-icon">🎪</div>
+          <strong>TRICK</strong>
+          <span>Stunt Archipelago · Sky Rings · 360° Rolls</span>
+        </button>
+      </div>
+
+      <div class="controls-grid">
+        <div class="control-item">
+          <div class="control-icon">↔️</div>
+          <div>
+            <strong>Turn / Tilt Head</strong>
+            <span>Bank wings &amp; carve turns</span>
+          </div>
+        </div>
+        <div class="control-item">
+          <div class="control-icon">↕️</div>
+          <div>
+            <strong>Tilt Chin Up / Down</strong>
+            <span>Climb into clouds or dive</span>
+          </div>
+        </div>
+        <div class="control-item">
+          <div class="control-icon">🤏</div>
+          <div>
+            <strong>Pinch Fingers / X</strong>
+            <span>Deploy military flares</span>
+          </div>
+        </div>
+        <div class="control-item">
+          <div class="control-icon">🛬</div>
+          <div>
+            <strong>Runway &amp; Parking</strong>
+            <span>Takeoff, land &amp; taxi to bays</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="launch-status" class="launch-status hidden"></div>
+
+      <div class="modal-actions">
+        <button id="btn-start-eye" class="primary-btn">
+          <span>👤</span> Enable Webcam &amp; Fly with Head
+        </button>
+        <button id="btn-start-mouse" class="secondary-btn">
+          <span>🖱</span> Fly with Mouse / Keyboard
+        </button>
+      </div>
+      <p class="privacy-note">
+        🔒 Camera video never leaves your device — processed locally via MediaPipe WebAssembly.
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
